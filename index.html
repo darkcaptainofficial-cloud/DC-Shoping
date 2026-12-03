@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>DC Store | Supermarket</title>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -209,18 +210,22 @@ footer{background:#123b27;color:white;text-align:center;padding:35px;line-height
 </footer>
 
 <script>
-const products=[
- {id:1,name:"Rice | සහල්",price:220,img:"https://images.unsplash.com/photo-1586201375761-83865001e31c?w=600"},
- {id:2,name:"Fresh Apples | ඇපල්",price:650,img:"https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?w=600"},
- {id:3,name:"Milk | කිරි",price:350,img:"https://images.unsplash.com/photo-1563636619-e9143da7973b?w=600"},
- {id:4,name:"Tomatoes | තක්කාලි",price:300,img:"https://images.unsplash.com/photo-1546094096-0df4bcaaa337?w=600"},
- {id:5,name:"Bread | පාන්",price:180,img:"https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600"},
- {id:6,name:"Eggs | බිත්තර",price:50,img:"https://images.unsplash.com/photo-1506976785307-8732e854ad03?w=600"},
- {id:7,name:"Oranges | දොඩම්",price:450,img:"https://images.unsplash.com/photo-1547514701-42782101795e?w=600"},
- {id:8,name:"Potatoes | අර්තාපල්",price:260,img:"https://images.unsplash.com/photo-1518977676601-b53f82aba655?w=600"}
-];
+let products=[];
 
+const supabaseClient=window.supabase.createClient(
+ "https://hzkvkljlfzyygaottcrv.supabase.co",
+ "sb_publishable_2_vKSbZnPltBT5moHtWhoA_Bp9tug_U"
+);
 let cart=[];
+
+async function loadProducts(){
+ const area=document.getElementById("productList");
+ area.innerHTML="<p>Loading products...</p>";
+ const {data,error}=await supabaseClient.from("products").select("id,name,description,price,category,image_url,stock").order("created_at",{ascending:false});
+ if(error){area.textContent="Products could not load. Please try again later.";console.error(error);return;}
+ products=(data||[]).map(p=>({...p,id:Number(p.id),price:Number(p.price),stock:Number(p.stock||0),img:p.image_url||"https://images.unsplash.com/photo-1542838132-92c53300491e?w=600"}));
+ showProducts();
+}
 
 function showProducts(){
  let search=document.getElementById("search").value.toLowerCase();
@@ -232,7 +237,8 @@ function showProducts(){
    <div class="product-info">
     <h3>${p.name}</h3>
     <div class="price">Rs. ${p.price.toFixed(2)}</div>
-    <button onclick="addToCart(${p.id})">Add to Cart +</button>
+    <p class="muted">Category: ${p.category||"General"} · Stock: ${p.stock}</p>
+    <button onclick="addToCart(${p.id})" ${p.stock<=0?"disabled":""}>${p.stock<=0?"Out of Stock":"Add to Cart +"}</button>
    </div>
   </div>
  `).join("") || "<p>No products found.</p>";
