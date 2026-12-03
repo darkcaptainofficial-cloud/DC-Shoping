@@ -27,7 +27,7 @@ button.secondary{background:#53645a}button.danger{background:#b83232}
 <button id="loginBtn">Login</button>
 </section>
 <section id="dashboard" class="hidden">
-<div class="panel"><h2>Add New Product</h2>
+<div class="panel"><h2 id="formTitle">Add New Product</h2>
 <form id="productForm">
 <label>Product name</label><input id="pname" required placeholder="e.g. Samba Rice | සම්බා සහල්">
 <label>Description</label><textarea id="pdesc" rows="2" placeholder="Product details"></textarea>
@@ -35,7 +35,7 @@ button.secondary{background:#53645a}button.danger{background:#b83232}
 <div><label>Category</label><input id="category" required placeholder="Rice, Vegetables, Drinks..."></div>
 <div><label>Stock quantity</label><input id="stock" type="number" min="0" value="1" required></div></div>
 <label>Product photo</label><input id="photo" type="file" accept="image/*" required>
-<button type="submit">Upload Product</button>
+<button type="submit" id="saveBtn">Upload Product</button> <button type="button" class="secondary hidden" id="cancelEdit">Cancel Edit</button>
 </form></div>
 <div class="panel"><h2>Products</h2><div id="products" class="grid"></div></div>
 </section></main>
@@ -44,22 +44,30 @@ const SUPABASE_URL = "https://hzkvkljlfzyygaottcrv.supabase.co";
 const SUPABASE_KEY = "sb_publishable_2_vKSbZnPltBT5moHtWhoA_Bp9tug_U";
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
+let editingId=null;
 function say(message){$("status").textContent=message}
 function showDashboard(user){$("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("logoutBtn").classList.remove("hidden");loadProducts()}
 async function checkSession(){const {data:{session}}=await db.auth.getSession();if(session)showDashboard(session.user)}
 $("loginBtn").onclick=async()=>{say("Logging in...");const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){say("Login failed: "+error.message);return}say("Login successful");showDashboard()};
 $("logoutBtn").onclick=async()=>{await db.auth.signOut();$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");$("logoutBtn").classList.add("hidden");say("Logged out")};
-$("productForm").onsubmit=async e=>{e.preventDefault();const file=$("photo").files[0];if(!file){say("Please choose a product photo.");return}
-say("Uploading product photo...");const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");const path=Date.now()+"-"+safeName;
-const upload=await db.storage.from("product-images").upload(path,file,{ upsert:false });
+$("productForm").onsubmit=async e=>{e.preventDefault();const file=$("photo").files[0];if(!editingId&&!file){say("Please choose a product photo.");return}
+let publicUrl=null;
+if(file){say("Uploading product photo...");const safeName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");const path=Date.now()+"-"+safeName;
+const upload=await db.storage.from("product-images").upload(path,file,{upsert:false});
 if(upload.error){say("Photo upload failed: "+upload.error.message);return}
-const {data:{publicUrl}}=db.storage.from("product-images").getPublicUrl(path);
-const {error}=await db.from("products").insert({name:$("pname").value.trim(),description:$("pdesc").value.trim(),price:Number($("price").value),category:$("category").value.trim(),stock:Number($("stock").value),image_url:publicUrl});
+publicUrl=db.storage.from("product-images").getPublicUrl(path).data.publicUrl;}
+const record={name:$("pname").value.trim(),description:$("pdesc").value.trim(),price:Number($("price").value),category:$("category").value.trim(),stock:Number($("stock").value)};
+if(publicUrl)record.image_url=publicUrl;
+const result=editingId?await db.from("products").update(record).eq("id",editingId):await db.from("products").insert({...record,image_url:publicUrl});
+const error=result.error;
 if(error){say("Product save failed: "+error.message);return}
-$("productForm").reset();$("stock").value=1;say("Product added successfully!");loadProducts()};
+$("productForm").reset();$("stock").value=1;editingId=null;$("photo").required=true;$("formTitle").textContent="Add New Product";$("saveBtn").textContent="Upload Product";$("cancelEdit").classList.add("hidden");say("Product saved successfully!");loadProducts()};
 async function loadProducts(){const {data,error}=await db.from("products").select("*").order("created_at",{ascending:false});if(error){$("products").textContent="Could not load products: "+error.message;return}
-$("products").innerHTML=data.map(p=>'<article class="product">'+(p.image_url?'<img src="'+escapeHtml(p.image_url)+'" alt="">':'')+'<h3>'+escapeHtml(p.name)+'</h3><p>Rs. '+Number(p.price).toFixed(2)+'</p><p class="muted">'+escapeHtml(p.category||"")+' · Stock: '+Number(p.stock||0)+'</p><button class="danger" onclick="deleteProduct('+Number(p.id)+')">Delete</button></article>').join("")||"<p>No products added yet.</p>"}
+$("products").innerHTML=data.map(p=>'<article class="product">'+(p.image_url?'<img src="'+escapeHtml(p.image_url)+'" alt="">':'')+'<h3>'+escapeHtml(p.name)+'</h3><p>Rs. '+Number(p.price).toFixed(2)+'</p><p class="muted">'+escapeHtml(p.category||"")+' · Stock: '+Number(p.stock||0)+'</p><button onclick="editProduct('+Number(p.id)+')">Edit</button> <button class="danger" onclick="deleteProduct('+Number(p.id)+')">Delete</button></article>').join("")||"<p>No products added yet.</p>"}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function editProduct(id){const {data,error}=await db.from("products").select("*").eq("id",id).single();if(error){say("Could not open product: "+error.message);return}
+editingId=id;$("pname").value=data.name||"";$("pdesc").value=data.description||"";$("price").value=data.price;$("category").value=data.category||"";$("stock").value=data.stock??0;$("photo").required=false;$("formTitle").textContent="Edit Product";$("saveBtn").textContent="Save Changes";$("cancelEdit").classList.remove("hidden");window.scrollTo({top:0,behavior:"smooth"});}
+$("cancelEdit").onclick=()=>{$("productForm").reset();editingId=null;$("stock").value=1;$("photo").required=true;$("formTitle").textContent="Add New Product";$("saveBtn").textContent="Upload Product";$("cancelEdit").classList.add("hidden");say("Edit cancelled");};
 async function deleteProduct(id){if(!confirm("Delete this product?"))return;const {error}=await db.from("products").delete().eq("id",id);if(error){say("Delete failed: "+error.message);return}say("Product deleted");loadProducts()}
 checkSession();
 </script></body></html>
