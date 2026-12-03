@@ -280,7 +280,7 @@ function showCart(){
  document.getElementById("total").textContent=total.toFixed(2);
 }
 
-function checkout(){
+async function checkout(){
  if(!cart.length)return alert("Please add products first!");
 
  let name=document.getElementById("customerName").value.trim();
@@ -299,6 +299,13 @@ function checkout(){
   total+=p.price*p.qty;
  });
  msg+="\nTotal: Rs. "+total.toFixed(2);
+ const {error:saveError}=await supabaseClient.from("orders").insert({
+  customer_name:name,customer_phone:phone,customer_address:address,
+  items:cart.map(p=>({id:p.id,name:p.name,price:p.price,quantity:p.qty})),
+  total:total,status:"pending"
+ });
+ if(saveError){alert("Order database save failed. WhatsApp will still open. Please tell the shop owner if needed.");console.error(saveError);}
+ else {alert("Order saved successfully. WhatsApp will open now.");}
 
  // Replace with your WhatsApp number
  let whatsappNumber="947XXXXXXXX";
